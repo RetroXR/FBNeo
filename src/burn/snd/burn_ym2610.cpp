@@ -504,5 +504,12 @@ void BurnYM2610Scan(INT32 nAction, INT32* pnMin)
 	if (nAction & ACB_DRIVER_DATA) {
 		SCAN_VAR(nYM2610Position);
 		SCAN_VAR(nAY8910Position);
+
+		// RetroXR: where the resampler is within the next chip sample. It decides
+		// how many chip samples the next frame renders, and so how far the FM phase
+		// and envelope clocks advance; unsaved, a frame run after a load stepped the
+		// chip a different number of times than it did the first time (rollback desync).
+		// The sample buffers themselves are output only and stay out of the state.
+		SCAN_VAR(nFractionalPosition);
 	}
 }

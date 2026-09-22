@@ -3943,16 +3943,12 @@ static void YM2610_postload(void)
 		/* FM channels */
 		/*FM_channel_postload(F2610->CH,6);*/
 
-		/* rhythm(ADPCMA) */
-		FM_ADPCMAWrite(F2610,1,F2610->REGS[0x101]);
+		// RetroXR: as YM2608 (dink, june 2022), every ADPCM-A channel register is
+		// in the state, so it is restored, not re-derived. Re-writing them here rebuilt
+		// start/end/volume from REGS and the unsaved adpcmTL, and a rewind landed with
+		// a sample playing to a different end address than it had (netplay rollback).
 		for( r=0 ; r<6 ; r++)
-		{
-			FM_ADPCMAWrite(F2610,r+0x08,F2610->REGS[r+0x108]);
-			FM_ADPCMAWrite(F2610,r+0x10,F2610->REGS[r+0x110]);
-			FM_ADPCMAWrite(F2610,r+0x18,F2610->REGS[r+0x118]);
-			FM_ADPCMAWrite(F2610,r+0x20,F2610->REGS[r+0x120]);
-			FM_ADPCMAWrite(F2610,r+0x28,F2610->REGS[r+0x128]);
-		}
+			F2610->adpcm[r].pan = &out_adpcm[F2610->adpcm[r].pan_raw&0x03];
 		/* Delta-T ADPCM unit */
 		YM_DELTAT_postload(&F2610->deltaT , &F2610->REGS[0x010] );
 	}
@@ -3978,10 +3974,22 @@ static void YM2610_save_state(void)
 		state_save_register_UINT32(statename, num, "slot3fc" , F2610->OPN.SL3.fc   , 3);
 		state_save_register_UINT8 (statename, num, "slot3fh" , &F2610->OPN.SL3.fn_h, 1);
 		state_save_register_UINT8 (statename, num, "slot3kc" , F2610->OPN.SL3.kcode, 3);
+		// RetroXR: the envelope and LFO clocks, as YM2203 saves them. Without them a
+		// load restarts the envelope generator's phase and every note after it steps
+		// its volume on different samples than the run it was saved from.
+		state_save_register_UINT32(statename, num, "slot3bfn" , F2610->OPN.SL3.block_fnum, 3);
+		state_save_register_UINT32(statename, num, "lfo_cnt" , &F2610->OPN.lfo_cnt , 1);
+		state_save_register_UINT32(statename, num, "lfo_inc" , &F2610->OPN.lfo_inc , 1);
+		state_save_register_UINT32(statename, num, "eg_cnt" , &F2610->OPN.eg_cnt , 1);
+		state_save_register_UINT32(statename, num, "eg_timer" , &F2610->OPN.eg_timer , 1);
+		state_save_register_UINT32(statename, num, "eg_timer_add" , &F2610->OPN.eg_timer_add , 1);
+		state_save_register_UINT32(statename, num, "eg_timer_overflow" , &F2610->OPN.eg_timer_overflow , 1);
 		/* address register1 */
 		state_save_register_UINT8 (statename, num, "addr_A1" , &F2610->addr_A1, 1);
 
 		state_save_register_UINT8 (statename, num, "arrivedFlag", &F2610->adpcm_arrivedEndAddress , 1);
+		state_save_register_UINT8 (statename, num, "adpcmTL", &F2610->adpcmTL , 1);
+		state_save_register_UINT32(statename, num, "adpcmreg" , &F2610->adpcmreg[0]   , 0x30);
 		/* rythm(ADPCMA) */
 		FMsave_state_adpcma(statename,num,F2610->adpcm);
 		/* Delta-T ADPCM unit */
@@ -4128,6 +4136,15 @@ void YM2610ResetChip(int num)
 		OPNWriteReg(OPN,i|0x100,0);
 	}
 	for(i = 0x26 ; i >= 0x20 ; i-- ) OPNWriteReg(OPN,i,0);
+	// RetroXR: the writes above reach the chip but not REGS, and YM2610_postload
+	// rebuilds the SSG and every operator from REGS. After a sound reset (KOF '98
+	// resets its driver when a game starts) REGS still held the old song, so a
+	// state loaded before the game rewrote them brought the old levels back: a
+	// netplay rollback across that reset desynced. Make REGS say what was written.
+	memset(F2610->REGS, 0, sizeof(F2610->REGS));
+	for(i = 0xb6 ; i >= 0xb4 ; i-- )
+		F2610->REGS[i] = F2610->REGS[i|0x100] = 0xc0;
+	F2610->REGS[0x27] = 0x30;
 	/**** ADPCM work initial ****/
 	for( i = 0; i < 6 ; i++ ){
 		F2610->adpcm[i].step      = (UINT32)((float)(1<<ADPCM_SHIFT)*((float)F2610->OPN.ST.freqbase)/3.0f);

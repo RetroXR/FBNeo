@@ -453,9 +453,9 @@ void YM_DELTAT_postload(YM_DELTAT *DELTAT,UINT8 *regszz)
 		YM_DELTAT_ADPCM_Write(DELTAT,r,DELTAT->reg[r]);
 	DELTAT->reg[0] = regs[0];
 #endif
-	/* current rom data */
-	if (DELTAT->memory)
-		DELTAT->now_data = *(DELTAT->memory + (DELTAT->now_addr>>1) );
+	// RetroXR: now_data is in the state (see YM_DELTAT_savestate). Re-reading it
+	// from now_addr replaced the byte the chip actually held with the next one,
+	// so the Delta-T output after a load differed from the run it was saved from.
 }
 
 void YM_DELTAT_savestate(const char *statename,int num,YM_DELTAT *DELTAT)

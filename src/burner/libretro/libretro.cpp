@@ -363,6 +363,8 @@ void retro_set_environment(retro_environment_t cb)
 	update_display_cb.callback = apply_dipswitches_from_variables;
 	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK, &update_display_cb);
 
+	set_environment_early();
+
 	// Subsystem (needs to be called now, or it won't work on command line)
 	static const struct retro_subsystem_rom_info subsystem_rom[] = {
 		{ "Rom", "zip|7z", true, true, true, NULL, 0 },

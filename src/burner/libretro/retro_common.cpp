@@ -57,6 +57,7 @@ bool allow_neogeo_mode                = true;
 bool neogeo_use_specific_default_bios = false;
 #endif
 bool bAllowDepth32                    = false;
+bool bNetplayDeterministic = false;
 bool bPatchedRomsetsEnabled           = true;
 bool bLibretroSupportsAudioBuffStatus = false;
 bool bLowPassFilterEnabled            = false;
@@ -262,6 +263,24 @@ static struct retro_core_option_v2_definition var_fbneo_hiscores = {
 		{ NULL,       NULL },
 	},
 	"enabled"
+};
+// RetroXR: netplay without a frontend that reports a savestate context. Every
+// peer must boot the same machine, so the clocks and the random seed that
+// BurnGetLocalTime/BurnRandomInit take from the host are pinned (kNetGame),
+// and hiscore.dat, which writes RAM from state it never saves, is switched off.
+static struct retro_core_option_v2_definition var_fbneo_netplay_deterministic = {
+	"fbneo-netplay-deterministic",
+	"Deterministic (netplay)",
+	NULL,
+	"Pin the emulated real-time clocks and random seed and disable hiscores, so every netplay peer boots an identical machine. Takes effect when content starts.",
+	NULL,
+	NULL,
+	{
+		{ "disabled", NULL },
+		{ "enabled",  NULL },
+		{ NULL,       NULL },
+	},
+	"disabled"
 };
 static struct retro_core_option_v2_definition var_fbneo_allow_patched_romsets = {
 	"fbneo-allow-patched-romsets",
@@ -935,6 +954,23 @@ void evaluate_neogeo_bios_mode(const char* drvname)
 }
 #endif
 
+// RetroXR: declared before any game is loaded, so a frontend that asks what
+// this build understands without starting content (RetroXR's CoreOptionsStore
+// .peek) can tell it apart from a build without the option. set_environment()
+// replaces this list with the full one when a game loads.
+void set_environment_early()
+{
+	unsigned version = 0;
+	if (!environ_cb(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) || version < 2)
+		return;
+	static struct retro_core_option_v2_category cats[] = { { NULL, NULL, NULL } };
+	static struct retro_core_option_v2_definition defs[2];
+	defs[0] = var_fbneo_netplay_deterministic;
+	memset(&defs[1], 0, sizeof(defs[1]));
+	struct retro_core_options_v2 options = { cats, defs };
+	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options);
+}
+
 void set_environment()
 {
 	std::vector<const retro_core_option_v2_definition*> vars_systems;
@@ -977,6 +1013,8 @@ void set_environment()
 		var_fbneo_hiscores.info = RETRO_HISCORES_CAT_INFO;
 		vars_systems.push_back(&var_fbneo_hiscores);
 	}
+
+	vars_systems.push_back(&var_fbneo_netplay_deterministic);
 
 	// Add the audio core options
 	if (nGameType != RETRO_GAME_TYPE_NEOCD)
@@ -1919,6 +1957,16 @@ void check_variables(void)
 	}
 	else
 	{
+		EnableHiscores = false;
+	}
+
+	var.key = var_fbneo_netplay_deterministic.key;
+	bNetplayDeterministic = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value
+		&& strcmp(var.value, "enabled") == 0;
+	if (bNetplayDeterministic)
+	{
+		HandleMessage(RETRO_LOG_WARN, "[FBNeo] netplay-deterministic: clocks and random seed pinned, hiscores off\n");
+		kNetGame = 1;
 		EnableHiscores = false;
 	}
 

@@ -1,3 +1,4 @@
+#include "zlib.h"
 #include "retro_common.h"
 #include "retro_memory.h"
 
@@ -222,8 +223,16 @@ static UINT32 nTempSize;
 static bool bScanOk;
 static int nSavestateContext = RETRO_SAVESTATE_CONTEXT_NORMAL;
 
+// RetroXR debug: FBNEO_STATE_TRACE=<n> logs a CRC of every state area on each
+// serialize whose frame is a multiple of n, to find what differs between runs.
+static int nStateTrace = -1;
+static bool bStateTraceNow = false;
+
 static int StateWriteAcb(BurnArea *pba)
 {
+	if (bStateTraceNow)
+		HandleMessage(RETRO_LOG_WARN, "[state] f=%u %s len=%u crc=%08lx\n", nCurrentFrame, pba->szName ? pba->szName : "?",
+			pba->nLen, (unsigned long)crc32(0, (const Bytef*)pba->Data, pba->nLen));
 	nStateTmpLen[nSavestateContext] += pba->nLen;
 	// size is bigger than the buffer we are writing to, abort
 	if (nStateTmpLen[nSavestateContext] > nTempSize)
@@ -313,7 +322,7 @@ static void TweakScanFlags(INT32 &nAction)
 		// With RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, we can't guess accurately, so let's use the safest tweaks (netplay)
 		int nAudioVideoEnable = -1;
 		environ_cb(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &nAudioVideoEnable);
-		kNetGame = nAudioVideoEnable & 4 ? 1 : 0;
+		kNetGame = (nAudioVideoEnable & 4) || bNetplayDeterministic ? 1 : 0;
 		if (kNetGame == 1)
 		{
 			nSavestateContext = RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY;
@@ -361,12 +370,18 @@ bool retro_serialize(void *data, size_t size)
 	// Tweaking from context
 	TweakScanFlags(nAction);
 
+	if (nStateTrace < 0) {
+		const char* e = getenv("FBNEO_STATE_TRACE");
+		nStateTrace = e ? atoi(e) : 0;
+	}
+	bStateTraceNow = nStateTrace > 0 && (nCurrentFrame % nStateTrace) == 0;
 	BurnAcb = StateWriteAcb;
 	pStateBuffer = (UINT8*)data;
 	nTempSize = size;
 	bScanOk = true;
 
 	LibretroAreaScan(nAction);
+	bStateTraceNow = false;
 
 	// return false if scan failed
 	if (!bScanOk)
