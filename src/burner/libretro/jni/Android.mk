@@ -37,6 +37,14 @@ include $(LOCAL_PATH)/../Makefile.all
 
 COMMON_FLAGS := -DUSE_SPEEDHACKS -D__LIBRETRO__ -DANDROID -Wno-write-strings -DLSB_FIRST $(FBNEO_DEFINES)
 
+# The release flags src/burner/libretro/Makefile gives every non-MSVC platform:
+# -O3 -DNDEBUG -fomit-frame-pointer, and FASTMATH (on by default there) with the
+# -frounding-math it pairs it with for neogeo_run.cpp. This file clears CFLAGS and
+# includes only Makefile.common/Makefile.all, so the Android core was built at the
+# NDK's own -O2 without any of them; ndk-build puts LOCAL_CFLAGS after its
+# defaults, so this -O3 wins.
+COMMON_FLAGS += -O3 -DNDEBUG -fomit-frame-pointer -ffast-math -frounding-math
+
 # Build shared library including static C module
 include $(CLEAR_VARS)
 LOCAL_MODULE       := retro
