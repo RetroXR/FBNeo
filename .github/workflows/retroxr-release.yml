@@ -187,12 +187,15 @@ jobs:
           path: fbneo_libretro.so.zip
           if-no-files-found: error
 
-  # Both architectures on one Apple Silicon runner, with the flags libretro's
-  # own osx-arm64 CI template passes: the osx branch of the makefile only
-  # applies a target triple and SDK when CROSS_COMPILE=1.
+  # Both architectures cross-built on an INTEL runner (macos-15-intel), with the
+  # flags libretro's own osx-arm64 CI template passes: the osx branch of the makefile
+  # only applies a target triple and SDK when CROSS_COMPILE=1, and Package checks the
+  # result with lipo. Intel because GitHub's Apple Silicon pool (macos-15/26) was so
+  # short in December 2026 that the arm64 job went unacquired seven times running;
+  # move back to macos-15 once that clears (Intel images are being retired).
   macos:
     name: macOS ${{ matrix.arch }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     strategy:
       matrix:
         include:
